@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>我的衣橱</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#191919">
+  <meta name="theme-color" content="#a0713f">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,24 +16,12 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="eyebrow">PERSONAL STYLE ARCHIVE</span>
-      <h1>Wardrobe<span> / 我的衣橱</span></h1>
-    </div>
-    <nav class="tabs" aria-label="主导航">
-      <button class="tab" data-tab="wardrobe">衣橱 <span>01</span></button>
-      <button class="tab" data-tab="outfits">搭配 <span>02</span></button>
-      <button class="tab" data-tab="log">记录 <span>03</span></button>
-      <button class="tab active" data-tab="stats" aria-current="page">统计 <span>04</span></button>
-    </nav>
-    <nav class="report-index" aria-label="报告目录">
-      <p class="eyebrow">INDEX / 目录</p>
-      <a href="#sec-overview">01. 衣橱总览</a>
-      <a href="#sec-behavior">02. 穿着行为</a>
-      <a href="#sec-performance">03. 单品表现</a>
-      <a href="#sec-environment">04. 季节与穿搭</a>
-      <a href="#sec-events">05. 场合与风格</a>
-      <a href="#sec-dna">06. 风格档案</a>
+    <h1>我的衣橱</h1>
+    <nav class="tabs">
+      <button class="tab active" data-tab="wardrobe">衣橱</button>
+      <button class="tab" data-tab="outfits">搭配</button>
+      <button class="tab" data-tab="log">记录</button>
+      <button class="tab" data-tab="stats">统计</button>
     </nav>
     <div class="backup-btns">
       <button class="btn small" id="export-btn">导出备份</button>
@@ -44,8 +32,7 @@
 
   <main>
     <!-- ============ 衣橱 ============ -->
-    <section id="wardrobe" class="panel">
-      <div class="page-heading"><span class="eyebrow">WARDROBE / COLLECTION</span><h2>衣橱档案</h2></div>
+    <section id="wardrobe" class="panel active">
       <div class="toolbar">
         <button class="btn primary" id="add-clothes-btn">＋ 添加衣服</button>
         <div class="filters">
@@ -63,7 +50,6 @@
 
     <!-- ============ 搭配 ============ -->
     <section id="outfits" class="panel">
-      <div class="page-heading"><span class="eyebrow">WARDROBE / LOOKBOOK</span><h2>穿搭组合</h2></div>
       <div class="toolbar">
         <div class="filters">
           <select id="outfit-occasion"><option value="">全部场合</option></select>
@@ -79,7 +65,6 @@
 
     <!-- ============ 记录 ============ -->
     <section id="log" class="panel">
-      <div class="page-heading"><span class="eyebrow">WARDROBE / JOURNAL</span><h2>穿搭记录</h2></div>
       <div class="toolbar">
         <input type="date" id="log-date">
         <button class="btn primary" id="log-add-btn">记录这套穿搭</button>
@@ -91,22 +76,11 @@
     </section>
 
     <!-- ============ 统计 ============ -->
-    <section id="stats" class="panel active">
-      <div class="report-top">
-        <div class="eyebrow"><span class="accent">WARDROBE / INSIGHTS</span> <span class="divider">/</span> <span id="report-stamp">ANNUAL REPORT</span></div>
-        <div class="period-tabs" role="group" aria-label="报告时间范围">
-          <button class="period active" data-period="annual" aria-pressed="true">年度</button>
-          <button class="period" data-period="quarterly" aria-pressed="false" id="quarter-label">季度</button>
-          <button class="period" data-period="monthly" aria-pressed="false" id="month-label">本月</button>
-          <button class="period" data-period="custom" aria-pressed="false">自定义</button>
-        </div>
+    <section id="stats" class="panel">
+      <div id="stats-content"></div>
+      <div id="empty-stats" class="empty" hidden>
+        <p>先录入衣服、做搭配、记穿搭，这里才会有统计。</p>
       </div>
-      <form class="custom-range" id="report-range" hidden>
-        <label>开始 <input type="date" id="report-start" required></label>
-        <label>结束 <input type="date" id="report-end" required></label>
-        <button class="btn primary" type="submit">应用时间范围</button>
-      </form>
-      <div id="stats-content" aria-live="polite"><p class="empty">正在加载衣橱档案…</p></div>
     </section>
   </main>
 
@@ -175,6 +149,5 @@
   </div>
 
   <script src="app.js"></script>
-  <script src="insights.js"></script>
 </body>
 </html>
