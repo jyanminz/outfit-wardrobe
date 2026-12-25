@@ -1,37 +1,50 @@
-// 我的衣橱 service worker：缓存静态资源，支持离线打开
-const CACHE = "wardrobe-v3";
-const ASSETS = [
-  "./",
-  "./index.html",
-  "./style.css",
-  "./app.js",
-  "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png",
-];
+// Static application and immutable photo previews have separate cache lifetimes.
+const CACHE = "wardrobe-v7";
+const PHOTOS = "wardrobe-photos-v1";
+const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./weather.js", "./vendor/vue.global.prod.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE && key !== PHOTOS).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+self.addEventListener("message", (event) => {
+  if(event.data?.type === "invalidate-photo") event.waitUntil(caches.open(PHOTOS).then(cache => cache.delete(event.data.url)));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
-});
+async function cachedPhoto(event) {
+  const request = event.request;
+  const cache = await caches.open(PHOTOS).catch(() => null);
+  const saved = cache && await cache.match(request).catch(() => null);
+  if(saved) return saved;
+  const response = await fetch(request);
+  if(cache && (response.ok || response.type === "opaque")) {
+    const clone = response.clone();
+    event.waitUntil((async () => {
+      await cache.put(request,clone);
+      const keys = await cache.keys();
+      if(keys.length > 240) await Promise.all(keys.slice(0,keys.length-240).map(key => cache.delete(key)));
+    })().catch(() => {}));
+  }
+  return response;
+}
 
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  // 网络优先：先拿最新，成功则更新缓存；断网才回退缓存
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, clone));
-        return res;
-      })
-      .catch(() => caches.match(e.request))
-  );
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if(request.method !== "GET") return;
+  const url = new URL(request.url);
+  // Weather data has its own freshness-aware cache in weather.js.
+  if(url.hostname.endsWith(".open-meteo.com")) return;
+  if(request.destination === "image" && url.pathname.includes("/storage/v1/object/public/photos/")) {
+    event.respondWith(cachedPhoto(event));
+    return;
+  }
+  event.respondWith(fetch(request).then(response => {
+    if(response.ok) {
+      const clone = response.clone();
+      event.waitUntil(caches.open(CACHE).then(cache => cache.put(request,clone)).catch(() => {}));
+    }
+    return response;
+  }).catch(async () => (await caches.match(request)) || Response.error()));
 });

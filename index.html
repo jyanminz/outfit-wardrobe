@@ -3,151 +3,227 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>我的衣橱</title>
+  <title>yzzz之家</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#a0713f">
+  <meta name="theme-color" content="#596047">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="衣橱">
+  <meta name="apple-mobile-web-app-title" content="yzzz之家">
   <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/vue.global.prod.js"></script>
+  <script defer src="weather.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
+<div id="app" v-cloak>
   <header class="topbar">
-    <h1>我的衣橱</h1>
-    <nav class="tabs">
-      <button class="tab active" data-tab="wardrobe">衣橱</button>
-      <button class="tab" data-tab="outfits">搭配</button>
-      <button class="tab" data-tab="log">记录</button>
-      <button class="tab" data-tab="stats">统计</button>
+    <div class="brand"><h1><em>yzzz</em>之家</h1></div>
+    <nav class="tabs" aria-label="主导航">
+      <button v-for="entry in [['wardrobe','衣橱'],['outfits','搭配'],['log','记录'],['stats','统计']]" :key="entry[0]" class="tab" :class="{active:tab===entry[0]}" :aria-current="tab===entry[0]?'page':null" @click="openTab(entry[0])">{{ entry[1] }}</button>
     </nav>
-    <div class="backup-btns">
-      <button class="btn small" id="export-btn">导出备份</button>
-      <button class="btn small" id="import-btn">导入备份</button>
-      <input type="file" id="import-input" accept="application/json" hidden>
+    <div class="header-actions">
+      <button type="button" class="icon-button" aria-label="搜索衣物" title="搜索衣物" @click="searchClothes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+      <button type="button" class="icon-button" aria-label="添加衣服" title="添加衣服" @click="openEditor()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v18M3 12h18"/></svg></button>
+      <details class="backup-menu">
+        <summary aria-label="衣橱工具菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 17 8 9l4 5 4-9 5 12"/><path d="M3 19h18"/></svg></summary>
+        <div class="backup-btns">
+          <button class="btn small" :disabled="backupBusy||optimizingPhotos" @click="exportBackup">导出备份</button>
+          <button class="btn small" :disabled="backupBusy||optimizingPhotos" @click="$refs.importInput.click()">导入备份</button>
+          <button class="btn small" :disabled="backupBusy||optimizingPhotos||!legacyPhotos.length" @click="optimizeExistingPhotos">{{ optimizingPhotos?'优化中 '+optimizationProgress:legacyPhotos.length?'优化旧照片（'+legacyPhotos.length+'）':'照片已优化' }}</button>
+          <input type="file" accept="application/json" ref="importInput" hidden @change="importBackup($event.target.files[0]); $event.target.value=''">
+        </div>
+      </details>
     </div>
   </header>
 
   <main>
-    <!-- ============ 衣橱 ============ -->
-    <section id="wardrobe" class="panel active">
-      <div class="toolbar">
-        <button class="btn primary" id="add-clothes-btn">＋ 添加衣服</button>
-        <div class="filters">
-          <select id="filter-category"><option value="">全部分类</option></select>
-          <select id="filter-season"><option value="">全部季节</option></select>
-          <input type="text" id="filter-search" placeholder="搜索名称…">
+    <div v-if="loading" class="load-banner">正在同步衣橱档案…</div>
+    <div v-if="loadError" class="load-banner error-banner">{{ loadError }} <button class="text-link" @click="loadAll">重新加载</button></div>
+    <section v-if="tab==='wardrobe'" id="wardrobe" class="panel active" :class="{'search-open':searchOpen}">
+      <div class="archive-layout">
+        <aside class="archive-sidebar" aria-label="衣物筛选">
+          <h2>衣物分类</h2>
+          <nav class="category-nav">
+            <button v-for="entry in categoryCounts" :key="entry.category" class="category-button" :class="{active:category===entry.category}" :aria-pressed="category===entry.category" @click="category=entry.category">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="entry.category==='下装'?'M6 3h12l2 18h-6l-2-13-2 13H4zm0 3h12':entry.category==='鞋'?'M3 10c4 0 5-4 6-4l5 6 6 3c3 1 3 5 0 5H4a2 2 0 0 1-2-2z':entry.category==='包'?'M4 8h16l2 13H2zM8 8V6a4 4 0 0 1 8 0v2':'m4 4 5-2a3 3 0 0 0 6 0l5 2 2 5-4 2v10H6V11L2 9z'"/></svg>
+              <span>{{ entry.category || '全部' }}</span><span class="filter-count">{{ entry.count }}</span>
+            </button>
+          </nav>
+          <div class="tag-section"><h2>标签</h2>
+            <nav class="tag-nav"><button v-for="tag in tags" :key="tag.field+tag.value" class="tag-button" :class="{active:(tag.field==='season'?season:occasion)===tag.value}" @click="selectTag(tag)"><span># {{ tag.label }}</span><span class="filter-count">{{ tag.count }}</span></button></nav>
+          </div>
+        </aside>
+        <div class="archive-main">
+          <div class="archive-title"><h2>衣物档案</h2><div class="archive-controls"><span class="count">{{ filteredClothes.length===clothes.length?clothes.length:filteredClothes.length+' / '+clothes.length }} 件</span>
+            <div class="view-switch" role="group" aria-label="衣物展示方式">
+              <button class="view-button" :class="{active:viewMode==='grid'}" :aria-pressed="viewMode==='grid'" aria-label="网格展示" @click="viewMode='grid'"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></svg></button>
+              <button class="view-button" :class="{active:viewMode==='list'}" :aria-pressed="viewMode==='list'" aria-label="列表展示" @click="viewMode='list'"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h3v3H4zm5 0h11v3H9zM4 11h3v3H4zm5 0h11v3H9zM4 17h3v3H4zm5 0h11v3H9z"/></svg></button>
+            </div></div>
+          </div>
+          <div class="filters archive-filters">
+            <select v-model="category" aria-label="衣物分类"><option value="">全部分类</option><option v-for="c in CATEGORIES" :key="c">{{ c }}</option></select>
+            <select v-model="season" aria-label="衣物季节"><option value="">全部季节</option><option v-for="s in SEASONS" :key="s">{{ s }}</option></select>
+            <select v-model="occasion" aria-label="衣物场合"><option value="">全部场合</option><option v-for="o in OCCASIONS" :key="o">{{ o }}</option></select>
+            <input v-model="query" ref="search" type="search" placeholder="搜索衣物名称…" aria-label="搜索衣物名称">
+          </div>
+          <div class="grid" :class="{'list-view':viewMode==='list'}">
+            <button v-for="(item,index) in filteredClothes" :key="item.id" class="clothes-card" @click="openDetail(item)">
+              <div class="card-photo"><garment-photo :item="item" :eager="index<3"></garment-photo><span class="archive-number">编号 {{ number(item) }}</span></div>
+              <div class="info"><div class="name">{{ item.name }}</div><div class="meta">{{ item.category }}<template v-if="item.colors?.length"> / {{ item.colors.join(' · ') }}</template><template v-if="item.temperature"> · {{ item.temperature.min }}～{{ item.temperature.max }}℃</template></div>
+              <div class="card-footer"><span>{{ item.purchaseDate?item.purchaseDate.slice(0,7).replace('-','.')+' 入手':'日期待补充' }}</span><span class="wear-count"><svg viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0c0 2-2 2-2 4L2 14a2 2 0 0 0 1 3h18a2 2 0 0 0 1-3L12 9"/></svg> 穿着 {{ wearCounts.get(item.id)||0 }} 次</span></div></div>
+            </button>
+          </div>
+          <div v-if="!loading&&!filteredClothes.length" class="empty"><p>{{ clothes.length?'没有符合当前筛选条件的衣物。':'衣橱还是空的，录入第一件衣服吧。' }}</p><button v-if="!clothes.length" class="btn primary" @click="openEditor()">＋ 添加衣物</button></div>
         </div>
-        <span class="count" id="clothes-count"></span>
-      </div>
-      <div id="clothes-grid" class="grid"></div>
-      <div id="empty-wardrobe" class="empty" hidden>
-        <p>衣橱还是空的，点「＋ 添加衣服」录入第一件吧</p>
-      </div>
-    </section>
-
-    <!-- ============ 搭配 ============ -->
-    <section id="outfits" class="panel">
-      <div class="toolbar">
-        <div class="filters">
-          <select id="outfit-occasion"><option value="">全部场合</option></select>
-          <select id="outfit-season"><option value="">全部季节</option></select>
-          <button class="btn primary" id="generate-btn">✨ 生成搭配</button>
-        </div>
-      </div>
-      <div id="outfits-list" class="outfits-list"></div>
-      <div id="empty-outfits" class="empty" hidden>
-        <p>还没有搭配。先在衣橱录入衣服，再点「生成搭配」，或手动勾选一套保存。</p>
+        <aside class="archive-right" aria-label="穿搭概览">
+          <section class="look-section">
+            <div class="aside-heading"><h2>{{ latestLog&&latestLog.date!==today?'最近搭配':'今日搭配' }}</h2></div>
+            <template v-if="latestItems.length">
+              <div class="look-photos"><button class="look-hero" @click="openDetail(latestItems[0])"><garment-photo :item="latestItems[0]"></garment-photo></button><div v-if="latestItems.length>1" class="look-items"><button v-for="item in latestItems.slice(1)" :key="item.id" class="look-mini" @click="openDetail(item)"><garment-photo :item="item"></garment-photo></button></div></div>
+              <div class="look-caption"><span>{{ latestLog.date.slice(5).replace('-','.') }}</span><span>{{ outfitName(latestLog) }}</span></div>
+              <p class="look-note">{{ latestLog.note || latestItems.map(item=>item.name).join(' / ') }}</p>
+            </template>
+            <div v-else class="look-empty"><p>还没有穿搭记录</p><button class="btn" @click="openTab('log');openDay(today)">记录今日穿搭</button></div>
+          </section>
+          <section class="context-section"><div><p class="context-label">今日日期</p><strong>{{ today.slice(5).replace('-','.') }}</strong></div><div class="context-meta"><span>{{ currentSeason }}</span><span>{{ logs.some(log=>log.date===today)?'已记录今日穿搭':'今日尚未记录' }}</span></div></section>
+          <section class="summary-section"><div class="aside-heading"><h2>衣橱概览</h2></div>
+            <div class="summary-grid"><div class="summary-chart"><div class="summary-bars"><div v-for="(m,i) in monthlyCounts" :key="i" class="summary-column" :title="m.label+'：'+m.count+' 次'"><div class="summary-bar"><i :style="{height:m.count/monthlyMax*100+'%'}"></i></div><span>{{ m.label }}</span></div></div><p>近六个月穿搭记录</p></div>
+              <div class="summary-metrics"><div><strong>{{ clothes.length }}</strong> 件衣物</div><div><strong>{{ monthlyCounts[5].count }}</strong> 次<small>本月穿搭记录</small></div><div><strong>{{ averageWearCost }}</strong><small>平均单次穿着成本</small></div></div>
+            </div><button class="text-link" @click="openTab('stats')">查看完整统计 ↗</button>
+          </section>
+        </aside>
       </div>
     </section>
 
-    <!-- ============ 记录 ============ -->
-    <section id="log" class="panel">
-      <div class="toolbar">
-        <input type="date" id="log-date">
-        <button class="btn primary" id="log-add-btn">记录这套穿搭</button>
-      </div>
-      <div id="log-list" class="log-list"></div>
-      <div id="empty-log" class="empty" hidden>
-        <p>还没有穿搭记录。选一个日期，选一套搭配记录下来。</p>
-      </div>
+    <section v-else-if="tab==='outfits'" id="outfits" class="panel active">
+      <div class="section-title"><h2>搭配档案</h2></div>
+      <div class="toolbar"><div class="filters"><select v-model="outfitOccasion" aria-label="搭配场合"><option value="">全部场合</option><option v-for="o in OCCASIONS" :key="o">{{ o }}</option></select><select v-model="outfitSeason" aria-label="搭配季节"><option value="">全部季节</option><option v-for="s in SEASONS" :key="s">{{ s }}</option></select><button class="btn primary" :disabled="outfitBusy" @click="generateOutfits">生成搭配</button></div></div>
+      <div class="outfits-list"><article v-for="outfit in outfits" :key="outfit.id" class="outfit-card"><div class="head"><span class="nm">{{ outfit.name }}</span><span class="tag">穿过 {{ outfit.timesWorn ?? logs.filter(l=>l.outfitId===outfit.id).length }} 次</span></div><div class="outfit-thumbs"><button v-for="item in itemsFor(outfit)" :key="item.id" class="outfit-thumb" @click="openDetail(item)"><garment-photo :item="item"></garment-photo></button></div><div class="foot"><button class="btn small" :disabled="journalBusy" @click="wearToday(outfit)">记录今天穿了这套</button><button class="btn small danger" @click="deleteOutfit(outfit)">删除</button></div></article></div>
+      <div v-if="!loading&&!outfits.length" class="empty">还没有搭配。先录入衣物，再生成搭配。</div>
     </section>
 
-    <!-- ============ 统计 ============ -->
-    <section id="stats" class="panel">
-      <div id="stats-content"></div>
-      <div id="empty-stats" class="empty" hidden>
-        <p>先录入衣服、做搭配、记穿搭，这里才会有统计。</p>
+    <section v-else-if="tab==='log'" id="log" class="panel active">
+      <div class="section-title calendar-title"><h2>穿搭日记</h2><div class="calendar-controls"><button class="btn" aria-label="上个月" @click="shiftMonth(-1)">‹</button><input type="month" v-model="month" aria-label="选择日历月份"><button class="btn" aria-label="下个月" @click="shiftMonth(1)">›</button><button class="btn" @click="month=today.slice(0,7)">本月</button><button class="btn primary" @click="openDay(today)">＋ 记录穿搭</button></div></div>
+      <div class="weather-calendar-toolbar">
+        <div class="weather-city-control"><span>默认天气城市</span><city-picker v-model="calendarCity" label="日历默认天气城市"></city-picker></div>
+        <span class="weather-caption">已记录的日期使用穿搭时选择的城市；气温为当日最低～最高温。</span>
+        <span v-if="weatherRequests" class="weather-caption">正在获取天气…</span>
+        <button v-else-if="weatherError" type="button" class="text-link weather-retry" @click="refreshCalendarWeather">天气加载失败 · 重试</button>
+      </div>
+      <div class="calendar"><div v-for="day in ['一','二','三','四','五','六','日']" :key="day" class="calendar-weekday">周{{ day }}</div>
+        <button v-for="day in calendarDays" :key="day.key" class="calendar-day" :class="{'outside-month':!day.inMonth,'is-today':day.key===today,'has-logs':day.logs.length}" :aria-label="day.key+(day.logs.length?'，'+day.logs.length+'次穿搭':'，添加穿搭')" @click="openDay(day.key)">
+          <span class="calendar-date">{{ day.date }} <small v-if="day.key===today">今天</small></span>
+          <span v-if="day.logs.length" class="day-log-count">{{ day.logs.length }} 套</span>
+          <span v-if="day.weather" class="calendar-weather" :title="day.city.name+' · '+weatherCondition(day.weather.code).label+' · '+weatherTemperature(day.weather)+' · '+day.weather.source">
+            <span class="calendar-weather-state"><span class="weather-icon" aria-hidden="true">{{ weatherCondition(day.weather.code).icon }}</span><span>{{ weatherCondition(day.weather.code).label }}</span></span><strong>{{ weatherTemperature(day.weather) }}</strong>
+          </span>
+          <span v-else class="calendar-weather unavailable">{{ weatherRequests?'获取天气中…':'天气暂无' }}</span>
+          <span v-if="day.city.name!==calendarCity.name||day.extraCities" class="calendar-city">{{ day.city.name }}<template v-if="day.extraCities"> +{{ day.extraCities }}</template></span>
+          <span v-if="day.felt.length" class="calendar-felt" :title="'手填体感：'+day.felt.map(value=>value+' ℃').join('、')">体感 {{ day.felt[0] }}°<template v-if="day.felt.length>1"> +{{ day.felt.length-1 }}</template></span>
+          <span v-if="day.items.length" class="calendar-collage"><garment-photo v-for="item in day.items.slice(0,4)" :key="item.id" :item="item"></garment-photo></span>
+          <span v-else-if="day.logs.length" class="calendar-empty">已记录</span>
+          <span v-else class="calendar-add">＋</span>
+        </button>
+      </div><p class="calendar-help">点击日期查看或记录穿搭。超出预报范围的未来日期暂无天气。天气数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>。</p>
+    </section>
+
+    <section v-else id="stats" class="panel active">
+      <div class="section-title"><h2>衣橱统计</h2></div>
+      <div class="asset-card"><div><p>我的资产</p><strong>{{ currency(assets) }}</strong><span>已录入价格的衣物 · {{ clothes.filter(hasPrice).length }} 件</span></div><svg viewBox="0 0 50 50" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M7 13h36v30H7zM14 13V7h22v6M7 25h36M20 25v5h10v-5"/></svg></div>
+      <div class="stats-grid"><div class="stat-card"><h3>总览</h3><div class="stat-row"><span>衣物总数</span><b>{{ clothes.length }} 件</b></div><div class="stat-row"><span>搭配套数</span><b>{{ outfits.length }} 套</b></div><div class="stat-row"><span>穿搭记录</span><b>{{ logs.length }} 次</b></div><div class="stat-row"><span>平均单次成本</span><b>{{ averageWearCost }}</b></div></div>
+        <div class="stat-card"><h3>分类分布</h3><div v-for="entry in categoryCounts.slice(1)" :key="entry.category" class="stat-row"><span>{{ entry.category }}</span><span class="bar"><i :style="{width:(clothes.length?entry.count/clothes.length*100:0)+'%'}"></i></span><b>{{ entry.count }}</b></div></div>
+        <div class="stat-card"><h3>未穿衣物（{{ unworn.length }}）</h3><div class="idle-list"><button v-for="item in unworn.slice(0,12)" :key="item.id" class="item stats-item" @click="openDetail(item)">{{ item.name }} <span>{{ item.category }}</span></button><p v-if="!unworn.length">暂无闲置衣物</p></div></div>
+        <div class="stat-card"><h3>穿着次数排行</h3><div class="idle-list"><button v-for="item in rank" :key="item.id" class="item stats-item" @click="openDetail(item)">{{ item.name }} <b>{{ wearCounts.get(item.id) }} 次</b></button><p v-if="!rank.length">暂无穿搭记录</p></div></div>
       </div>
     </section>
   </main>
 
-  <!-- ============ 衣服表单弹窗 ============ -->
-  <div id="modal" class="modal" hidden>
-    <div class="modal-box">
-      <div class="modal-head">
-        <h2 id="modal-title">添加衣服</h2>
-        <button class="close" id="modal-close">×</button>
-      </div>
-      <div class="modal-body">
-        <label class="photo-drop" id="photo-drop">
-          <input type="file" id="photo-input" accept="image/*">
-          <img id="photo-preview" class="photo-preview" hidden alt="">
-          <div id="photo-placeholder">点击或拖入照片</div>
-        </label>
-
-        <div class="field">
-          <label>名称 <span class="req">*</span></label>
-          <input type="text" id="f-name" placeholder="如：白色圆领T恤">
+  <!-- 衣物详情及评论 -->
+  <div v-if="detail" class="modal detail-modal" role="dialog" aria-modal="true" aria-label="衣物详情" @click.self="closeDetail">
+    <div class="detail-box">
+      <header class="modal-head"><div><span class="detail-kicker">衣物档案 · {{ number(detail) }}</span><h2>{{ detail.name }}</h2></div><button class="close" aria-label="关闭详情" @click="closeDetail">×</button></header>
+      <div class="detail-layout">
+        <div class="detail-image-pane">
+          <button class="detail-image" :disabled="!detail.photoId" @click="openLightbox"><garment-photo :item="detail" full eager></garment-photo></button>
+          <button v-if="detail.photoId" class="btn full-image-button" @click="openLightbox">⌕ 查看大图</button>
         </div>
-
-        <div class="field">
-          <label>分类</label>
-          <select id="f-category"></select>
+        <div class="detail-info">
+          <div class="detail-title"><h3>衣物信息</h3><button class="btn primary" @click="openEditor(detail)">编辑衣物</button></div>
+          <dl class="detail-fields">
+            <div><dt>分类</dt><dd>{{ detail.category }}</dd></div><div><dt>颜色</dt><dd>{{ detail.colors?.join('、') || '—' }}</dd></div><div><dt>场合</dt><dd>{{ detail.occasions?.join('、') || '—' }}</dd></div><div><dt>季节</dt><dd>{{ detail.seasons?.join('、') || '—' }}</dd></div><div><dt>适宜温度</dt><dd>{{ detail.temperature?detail.temperature.min+'～'+detail.temperature.max+' ℃':'未设置' }}</dd></div><div><dt>购买日期</dt><dd>{{ detail.purchaseDate || '—' }}</dd></div><div><dt>价格</dt><dd>{{ hasPrice(detail)?currency(Number(detail.price)):'—' }}</dd></div><div><dt>穿着次数</dt><dd>{{ wearCounts.get(detail.id)||0 }} 次</dd></div>
+          </dl>
+          <p v-if="detail.note" class="detail-note">{{ detail.note }}</p>
+          <section class="comments-panel"><h3>评论 <span>{{ detailComments.length }}</span></h3>
+            <div v-if="detailComments.length" class="comment-list"><article v-for="comment in detailComments" :key="comment.id" class="comment"><div class="comment-avatar">评</div><div><time>{{ formatCommentDate(comment.createdAt) }}</time><p>{{ comment.text }}</p></div></article></div>
+            <p v-else class="comment-empty">还没有评论，写下你的穿着感受吧。</p>
+            <form @submit.prevent="addComment" class="comment-form"><textarea v-model="commentText" aria-label="添加评论" placeholder="记录感受、搭配灵感或衣物状态…" rows="3" required></textarea><button class="btn primary" :disabled="commentBusy||!commentText.trim()">{{ commentBusy?'保存中…':'发表评论' }}</button></form>
+          </section>
         </div>
-
-        <div class="field">
-          <label>颜色</label>
-          <div class="chips" id="f-colors"></div>
-        </div>
-
-        <div class="field">
-          <label>季节</label>
-          <div class="chips" id="f-seasons"></div>
-        </div>
-
-        <div class="field">
-          <label>场合</label>
-          <div class="chips" id="f-occasions"></div>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label>价格（元）</label>
-            <input type="number" id="f-price" min="0" step="0.01" placeholder="可选">
-          </div>
-          <div class="field">
-            <label>购买日期</label>
-            <input type="date" id="f-purchase">
-          </div>
-        </div>
-
-        <div class="field">
-          <label>备注</label>
-          <textarea id="f-note" rows="2" placeholder="可选"></textarea>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn danger" id="modal-delete" style="display:none">删除</button>
-        <span style="flex:1"></span>
-        <button class="btn" id="modal-cancel">取消</button>
-        <button class="btn primary" id="modal-save">保存</button>
       </div>
     </div>
   </div>
+  <div v-if="lightbox&&detail" class="lightbox" role="dialog" aria-modal="true" aria-label="衣物大图" @click.self="lightbox=false">
+    <div class="lightbox-toolbar"><span>{{ detail.name }}</span><button @click="zoomed=!zoomed" class="btn">{{ zoomed?'缩小':'放大' }}</button><button class="close" aria-label="关闭大图" @click="lightbox=false">×</button></div>
+    <div class="lightbox-image" :class="{zoomed}" @click="zoomed=!zoomed"><garment-photo :item="detail" full eager></garment-photo></div>
+  </div>
 
-  <script src="app.js"></script>
+  <!-- 编辑衣物 -->
+  <div v-if="editing" class="modal editor-modal" role="dialog" aria-modal="true" :aria-label="editingId?'编辑衣物':'添加衣物'" @click.self="closeEditor">
+    <form class="modal-box" @submit.prevent="saveClothing">
+      <div class="modal-head"><h2>{{ editingId?'编辑衣物':'添加衣物' }}</h2><button type="button" class="close" aria-label="关闭编辑" @click="closeEditor">×</button></div>
+      <div class="modal-body">
+        <label class="photo-drop" @dragover.prevent @drop.prevent="choosePhoto($event.dataTransfer.files[0])"><input type="file" accept="image/*" @change="choosePhoto($event.target.files[0])"><img v-if="photoPreview" :src="photoPreview" class="photo-preview" alt="新照片预览"><garment-photo v-else-if="editingId&&byId.get(editingId)?.photoId" :item="byId.get(editingId)" eager></garment-photo><span v-else>点击或拖入照片</span><span class="photo-action">{{ photoBusy?'处理中…':'选择照片' }}</span></label>
+        <div class="field"><label for="f-name">名称 <span class="req">*</span></label><input id="f-name" v-model="form.name" required placeholder="如：白色圆领T恤"></div>
+        <div class="field"><label for="f-category">分类</label><select id="f-category" v-model="form.category"><option v-for="c in CATEGORIES" :key="c">{{ c }}</option></select></div>
+        <div class="field"><label>颜色</label><div class="chips"><button type="button" v-for="c in COLORS" :key="c" class="chip" :class="{on:form.colors.includes(c)}" @click="toggleField('colors',c)"><span class="swatch" :style="{background:COLOR_HEX[c]}"></span>{{ c }}</button></div></div>
+        <div class="field"><label>季节</label><div class="chips"><button type="button" v-for="s in SEASONS" :key="s" class="chip" :class="{on:form.seasons.includes(s)}" @click="toggleField('seasons',s)">{{ s }}</button></div></div>
+        <div class="field"><label>穿着场合</label><div class="chips"><button type="button" v-for="o in OCCASIONS" :key="o" class="chip" :class="{on:form.occasions.includes(o)}" @click="toggleField('occasions',o)">{{ o }}</button></div></div>
+        <div class="field temperature-field"><label class="temperature-enable"><input type="checkbox" v-model="form.hasTemperature"> 设置适宜温度</label><div v-if="form.hasTemperature" class="temperature-control"><div class="temperature-value"><span>{{ form.temperatureMin }} ℃</span><span>至</span><span>{{ form.temperatureMax }} ℃</span></div><label>最低温度<input type="range" min="-30" max="50" step="1" v-model.number="form.temperatureMin" @input="form.temperatureMax=Math.max(form.temperatureMax,form.temperatureMin)"></label><label>最高温度<input type="range" min="-30" max="50" step="1" v-model.number="form.temperatureMax" @input="form.temperatureMin=Math.min(form.temperatureMin,form.temperatureMax)"></label><div class="temperature-scale"><span>-30 ℃</span><span>50 ℃</span></div></div></div>
+        <div class="field-row"><div class="field"><label for="f-price">价格（元）</label><input id="f-price" v-model="form.price" type="number" min="0" step="0.01"></div><div class="field"><label for="f-purchase">购买日期</label><input id="f-purchase" v-model="form.purchaseDate" type="date"></div></div>
+        <div class="field"><label for="f-note">备注</label><textarea id="f-note" v-model="form.note" rows="3"></textarea></div>
+      </div>
+      <div class="modal-foot"><button v-if="editingId" type="button" class="btn danger" :disabled="saveBusy" @click="deleteClothing">删除</button><span class="spacer"></span><button type="button" class="btn" @click="closeEditor">取消</button><button class="btn primary" :disabled="saveBusy||photoBusy">{{ saveBusy?'保存中…':'保存' }}</button></div>
+    </form>
+  </div>
+
+  <!-- 当日穿搭 -->
+  <div v-if="selectedDay" class="modal journal-modal" role="dialog" aria-modal="true" aria-label="当天穿搭" @click.self="closeDay">
+    <div class="modal-box">
+      <div class="modal-head"><h2>{{ selectedDay }} 穿搭日记</h2><button class="close" aria-label="关闭日记" @click="closeDay">×</button></div>
+      <div class="modal-body">
+        <div class="journal-weather-overview">
+          <div><p>日历默认天气 · {{ calendarCity.name }}</p><strong v-if="weatherFor(calendarCity,selectedDay)">{{ weatherCondition(weatherFor(calendarCity,selectedDay).code).icon }} {{ weatherCondition(weatherFor(calendarCity,selectedDay).code).label }} · {{ weatherTemperature(weatherFor(calendarCity,selectedDay)) }}</strong><strong v-else>{{ weatherRequests?'正在获取天气…':'天气暂无' }}</strong></div>
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+        </div>
+        <div v-for="log in selectedLogs" :key="log.id" class="journal-entry">
+          <div class="detail-title"><h3>{{ outfitName(log) }}</h3><div class="log-actions"><button class="btn small" :disabled="journalBusy" @click="beginWeatherEdit(log)">编辑城市和体感</button><button class="btn small danger" :disabled="journalBusy" @click="deleteLog(log)">删除</button></div></div>
+          <div class="outfit-thumbs"><button v-for="item in itemsFor(log)" :key="item.id" class="outfit-thumb" @click="openDetail(item)"><garment-photo :item="item"></garment-photo></button></div>
+          <div class="log-weather-data"><div><span>穿搭城市</span><b>{{ logCity(log).name }}<small v-if="!log.weatherCity">（默认）</small></b></div><div><span>接口天气 / 气温</span><b v-if="logWeather(log)">{{ weatherCondition(logWeather(log).code).label }} · {{ weatherTemperature(logWeather(log)) }}</b><b v-else>天气暂无</b></div><div><span>手填体感温度</span><b>{{ feltText(log.feltTemperature) }}</b></div></div>
+          <div v-if="editingLogWeather===log.id" class="weather-edit-box">
+            <div class="weather-fields"><div><label>穿搭城市</label><city-picker v-model="editedCity" label="编辑穿搭城市"></city-picker></div><div><label for="edit-felt">手填体感温度（℃）</label><input id="edit-felt" type="number" v-model.number="editedFelt" min="-80" max="80" step="0.5" placeholder="可选"></div></div>
+            <p class="weather-api-preview">接口天气：<template v-if="editedWeather">{{ weatherCondition(editedWeather.code).label }} · {{ weatherTemperature(editedWeather) }}</template><template v-else>天气暂无</template></p>
+            <div class="weather-edit-actions"><button type="button" class="btn small" :disabled="journalBusy" @click="editingLogWeather=null">取消</button><button type="button" class="btn small primary" :disabled="journalBusy" @click="saveLogWeather(log)">保存天气信息</button></div>
+          </div>
+          <p v-if="log.note">{{ log.note }}</p>
+        </div>
+        <p v-if="!selectedLogs.length" class="comment-empty">这一天还没有穿搭记录。</p>
+        <form class="journal-form" @submit.prevent="saveJournal"><h3>添加穿搭</h3><div class="journal-modes"><button type="button" class="btn" :class="{primary:journalMode==='outfit'}" @click="journalMode='outfit'">选择已有搭配</button><button type="button" class="btn" :class="{primary:journalMode==='items'}" @click="journalMode='items'">自由选择衣物</button></div>
+          <div v-if="journalMode==='outfit'" class="field"><select v-model="journalOutfit" aria-label="选择已有搭配"><option value="">请选择搭配</option><option v-for="o in outfits" :key="o.id" :value="o.id">{{ o.name }}</option></select><p v-if="!outfits.length" class="comment-empty">还没有已保存的搭配，可自由选择衣物。</p></div>
+          <div v-else><div class="field"><input type="search" v-model="journalQuery" placeholder="搜索衣物…" aria-label="搜索要记录的衣物"></div><div class="journal-picker"><label v-for="item in journalChoices" :key="item.id" :class="{selected:journalItems.includes(item.id)}"><input type="checkbox" :value="item.id" v-model="journalItems"><garment-photo :item="item"></garment-photo><span>{{ item.name }}</span></label></div></div>
+          <div class="journal-weather-form">
+            <h4>穿搭天气</h4>
+            <div class="weather-fields"><div><label>穿搭城市</label><city-picker v-model="journalCity" label="选择本次穿搭城市"></city-picker></div><div><label for="journal-felt">手填体感温度（℃）</label><input id="journal-felt" type="number" v-model.number="journalFelt" min="-80" max="80" step="0.5" placeholder="可选"></div></div>
+            <div class="weather-api-preview"><span>接口天气 / 气温</span><strong v-if="journalWeather">{{ weatherCondition(journalWeather.code).icon }} {{ weatherCondition(journalWeather.code).label }} · {{ weatherTemperature(journalWeather) }}</strong><strong v-else>{{ weatherRequests?'正在获取…':'天气暂无' }}</strong></div>
+            <p class="weather-form-note">体感为你自己填写的感受，与接口提供的气温独立保存。</p>
+          </div>
+          <div class="field"><label for="journal-note">穿搭备注</label><textarea id="journal-note" v-model="journalNote" rows="2" placeholder="记录今天的搭配感受…"></textarea></div><button class="btn primary" :disabled="journalBusy||!saveJournalEnabled">保存穿搭</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div v-if="notice" class="toast" role="status">{{ notice }}</div>
+</div>
 </body>
 </html>
